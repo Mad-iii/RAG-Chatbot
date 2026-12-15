@@ -41,7 +41,7 @@ PDF Upload
 ┌──────▼──────┐
 │ generator.py│
 │ Groq LLM    │
-│ 3.3 70B     │
+│ gpt-oss-120b│
 └──────┬──────┘
 │
 Cited answer
