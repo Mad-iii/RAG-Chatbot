@@ -15,7 +15,7 @@ pinned: false
 ![Python](https://img.shields.io/badge/Python-3.10+-3B5BDB?style=flat-square&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688?style=flat-square&logo=fastapi&logoColor=white)
 ![ChromaDB](https://img.shields.io/badge/ChromaDB-Vector_Store-orange?style=flat-square)
-![Groq](https://img.shields.io/badge/Groq-LLaMA_3.3_70B-green?style=flat-square)
+![Groq](https://img.shields.io/badge/Groq-gpt--oss--120b-green?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-lightgrey?style=flat-square)
 
 ---
@@ -40,7 +40,7 @@ PDF Upload
 │
 ┌──────▼──────┐
 │ generator.py│
-│ Groq LLaMA  │
+│ Groq LLM    │
 │ 3.3 70B     │
 └──────┬──────┘
 │
@@ -48,7 +48,7 @@ Cited answer
 (source + page №)
 1. **Ingest** — `pypdf` extracts text page by page; text is split into 500-word overlapping chunks; `all-MiniLM-L6-v2` encodes each chunk into a 384-dim embedding stored in ChromaDB.
 2. **Retrieve** — at query time, the same model embeds the question and ChromaDB returns the top-k most similar chunks with their source metadata.
-3. **Generate** — chunks are assembled into a context block and sent to `llama-3.3-70b-versatile` on Groq with a strict system prompt: answer only from the provided context, always cite source and page.
+3. **Generate** — chunks are assembled into a context block and sent to `openai/gpt-oss-120b` on Groq with a strict system prompt: answer only from the provided context, always cite source and page.
 
 ---
 
@@ -57,7 +57,7 @@ Cited answer
 - **Strict grounding** — the LLM is instructed never to use training knowledge; it cites exact source filenames and page numbers or refuses to answer
 - **Multi-document support** — index several PDFs in one session; each chunk carries its filename, title, and page as metadata
 - **Persistent vector store** — ChromaDB stores embeddings on disk (`./chroma_store`), so re-indexing is not required on restart
-- **Fast inference** — Groq's hosted LLaMA 3.3 70B delivers sub-second responses
+- **Fast inference** — Groq's hosted gpt-oss-120b delivers sub-second responses
 - **Streaming responses** — answers stream token by token via NDJSON for a real-time feel
 - **Pre-loadable docs** — drop PDFs into the `docs/` folder and they are auto-ingested on startup
 
@@ -68,7 +68,7 @@ RAG-Chatbot/
 ├── main.py           # FastAPI app — upload, query, static serving
 ├── ingest.py         # PDF → chunks → embeddings → ChromaDB
 ├── retriever.py      # Query embedding → ChromaDB top-k lookup
-├── generator.py      # Context assembly → Groq LLaMA → cited answer
+├── generator.py      # Context assembly → Groq LLM → cited answer
 ├── embedder.py       # Shared SentenceTransformer model (lazy loaded)
 ├── db.py             # ChromaDB client and collection singleton
 ├── templates/
@@ -152,7 +152,7 @@ Set your `GROQ_API_KEY` under **Settings → Variables and Secrets** in your Spa
 | Chunk overlap | `ingest.py` | `50` words | Overlap between adjacent chunks |
 | Top-k retrieval | `retriever.py` | `5` | Chunks returned per query |
 | Max per source | `retriever.py` | `3` | Max chunks per PDF for diversity |
-| LLM model | `generator.py` | `llama-3.3-70b-versatile` | Groq model ID |
+| LLM model | `generator.py` | `openai/gpt-oss-120b` | Groq model ID |
 | Temperature | `generator.py` | `0.2` | Lower = more factual |
 | Embedding model | `embedder.py` | `all-MiniLM-L6-v2` | Sentence-Transformers model |
 
@@ -166,7 +166,7 @@ Set your `GROQ_API_KEY` under **Settings → Variables and Secrets** in your Spa
 | PDF parsing | [pypdf](https://pypdf.readthedocs.io) |
 | Embeddings | [sentence-transformers](https://www.sbert.net) · `all-MiniLM-L6-v2` |
 | Vector store | [ChromaDB](https://www.trychroma.com) (persistent) |
-| LLM inference | [Groq](https://groq.com) · LLaMA 3.3 70B Versatile |
+| LLM inference | [Groq](https://groq.com) · gpt-oss-120b |
 | Deployment | [HuggingFace Spaces](https://huggingface.co/spaces) · Docker |
 | Env management | [python-dotenv](https://pypi.org/project/python-dotenv) |
 
