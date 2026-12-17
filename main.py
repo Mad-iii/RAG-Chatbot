@@ -114,13 +114,11 @@ def query(req: QueryRequest):
 
     # Sources: the excerpts the answer cites. If it cited none, show what was retrieved,
     # flagged by the status so the UI can say the answer is unverified.
-    shown = [chunks[i - 1] for i in result["cited"]] or ([] if result["status"] in ("not_covered", "no_documents", "error") else chunks)
-    seen, sources = set(), []
-    for _, meta in shown:
-        key = f"{meta.get('title', meta['source'])} · p{meta['page']}"
-        if key not in seen:
-            seen.add(key)
-            sources.append(key)
+    # Each source is prefixed with the excerpt number the answer's [n] markers refer to.
+    numbered = [(i, chunks[i - 1][1]) for i in result["cited"]]
+    if not numbered and result["status"] not in ("not_covered", "no_documents", "error"):
+        numbered = [(i, meta) for i, (_, meta) in enumerate(chunks, start=1)]
+    sources = [f"{i} · {meta.get('title', meta['source'])} · p{meta['page']}" for i, meta in numbered]
 
     def stream():
         words = result["answer"].split(" ")

@@ -152,7 +152,24 @@ body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
 .msg-a-inner{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);
   border-radius:4px 16px 16px 16px;padding:10px 14px;font-size:13px;font-weight:300;
   color:rgba(255,255,255,.88);line-height:1.8;animation:sbub .35s ease;
-  white-space:pre-wrap;word-break:break-word}
+  word-break:break-word}
+.msg-a-inner p{margin:0 0 .65em}
+.msg-a-inner p:last-child,.msg-a-inner ul:last-child,.msg-a-inner ol:last-child{margin-bottom:0}
+.msg-a-inner ul,.msg-a-inner ol{margin:.15em 0 .65em;padding-left:1.25em}
+.msg-a-inner li{margin:.3em 0;padding-left:.15em}
+.msg-a-inner strong{font-weight:600;color:#fff}
+.msg-a-inner h1,.msg-a-inner h2,.msg-a-inner h3,.msg-a-inner h4{font-family:var(--font-hd);font-size:13px;
+  font-weight:700;color:#fff;margin:.9em 0 .35em;letter-spacing:.01em}
+.msg-a-inner h1:first-child,.msg-a-inner h2:first-child,.msg-a-inner h3:first-child{margin-top:0}
+.msg-a-inner table{border-collapse:collapse;width:100%;margin:.4em 0 .8em;font-size:12px;display:block;overflow-x:auto}
+.msg-a-inner th,.msg-a-inner td{border:1px solid rgba(255,255,255,.1);padding:5px 9px;text-align:left;vertical-align:top}
+.msg-a-inner th{background:rgba(255,255,255,.06);font-weight:600;color:#fff;white-space:nowrap}
+.msg-a-inner tr:nth-child(even) td{background:rgba(255,255,255,.025)}
+.msg-a-inner code{background:rgba(255,255,255,.08);border-radius:3px;padding:1px 5px;font-size:12px}
+.msg-a-inner hr{border:none;border-top:1px solid rgba(255,255,255,.1);margin:.8em 0}
+.msg-a-inner .cite{display:inline-block;vertical-align:baseline;margin:0 1px;padding:0 5px;
+  font-size:9px;line-height:15px;font-weight:600;color:var(--accent);
+  background:rgba(0,210,255,.1);border-radius:8px}
 .src-row{display:flex;flex-wrap:wrap;gap:4px;padding-left:1px}
 .src-pill{display:inline-flex;align-items:center;background:rgba(255,255,255,.04);
   border:1px solid rgba(255,255,255,.08);border-radius:4px;padding:2px 7px;
@@ -244,7 +261,7 @@ body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
         <div class="hero-title">Ask your<br><em>documents</em> anything.</div>
         <div class="hero-desc">
           Upload a PDF and ask questions in plain English.<br>
-          Every answer is pulled directly from your document &mdash; cited by page, no hallucination.
+          Answers come from your documents and cite the page. Check anything marked unverified.
         </div>
         <div class="chip-row">
           <div class="chip" onclick="fillChip(this)">Summarise the paper</div>
@@ -505,7 +522,7 @@ function sendQuery(){
               if(obj.token!==undefined){
                 if(innerEl.querySelector('.thinking'))innerEl.innerHTML='';
                 fullText+=obj.token;
-                innerEl.innerHTML=marked.parse(fullText);
+                innerEl.innerHTML=renderAnswer(fullText);
                 scrollBottom();
               }
               if(obj.done){
@@ -534,6 +551,12 @@ function sendQuery(){
     .finally(function(){busy=false;sendBtn.disabled=false;scrollBottom();});
 }
 
+// Escape raw HTML from the model, then show [1] / [1, 2] citation markers as small chips.
+function renderAnswer(text){
+  var safe=text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  safe=safe.replace(/\[(\d+(?:\s*,\s*\d+)*)\]/g,function(_,n){return '<span class="cite">'+n.replace(/\s+/g,'')+'</span>';});
+  return marked.parse(safe);
+}
 function scrollBottom(){var cs=document.getElementById('chat-scroll');cs.scrollTop=cs.scrollHeight;}
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 </script>

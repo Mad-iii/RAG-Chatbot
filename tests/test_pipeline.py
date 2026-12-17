@@ -181,3 +181,27 @@ def test_default_chunks_fit_the_embedding_models_window():
     from ingest import CHUNK_WORDS
     assert 100 <= CHUNK_WORDS <= 200
     assert all(len(c.split()) <= CHUNK_WORDS for c in chunk_text(" ".join(["w"] * 2000)))
+
+
+# --- citation formats and placeholder titles --------------------------------
+from generator import normalize_citations  # noqa: E402
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("A\u30102\u3011.", "A[2]."),
+    ("A\u30101, 2\u3011 B[3]", "A[1, 2] B[3]"),
+    ("A\u30101\u2020source\u3011", "A[1]"),
+    ("A\u30101;2\u3011", "A[1, 2]"),
+    ("array a[0] and text", "array a[0] and text"),
+])
+def test_normalize_citations(raw, expected):
+    assert normalize_citations(raw) == expected
+
+
+@pytest.mark.parametrize("raw,ok", [
+    ("(anonymous)", False), ("Untitled", False), ("", False), ("Microsoft Word - plan.docx", False),
+    ("report.docx", False), ("Aghaaz Ownership Framework", True), ("Annual Report 2026", True),
+])
+def test_placeholder_pdf_titles_fall_back_to_filename(raw, ok):
+    from ingest import _usable_title
+    assert _usable_title(raw) is ok
