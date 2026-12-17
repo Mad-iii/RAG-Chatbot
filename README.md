@@ -46,7 +46,7 @@ PDF Upload
 │
 Cited answer
 (source + page №)
-1. **Ingest** — `pypdf` extracts text page by page; text is split into 500-word overlapping chunks; `all-MiniLM-L6-v2` encodes each chunk into a 384-dim embedding stored in ChromaDB.
+1. **Ingest** — `pypdf` extracts text page by page; text is split into 150-word overlapping chunks; `all-MiniLM-L6-v2` encodes each chunk into a 384-dim embedding stored in ChromaDB.
 2. **Retrieve** — at query time, the same model embeds the question and ChromaDB returns the top-k most similar chunks with their source metadata.
 3. **Generate** — chunks are numbered `[1]`, `[2]`, … and sent to `openai/gpt-oss-120b` on Groq at temperature 0 with a prompt that allows only facts stated in the excerpts, requires a `[n]` citation on each factual sentence, and gives an exact refusal sentence for questions the excerpts don't answer.
 4. **Verify** — the answer's `[n]` markers are checked against the excerpts supplied. The response ends with a `status`: `grounded` (valid citations), `not_covered` (the refusal), `unverified` (no citation, or a citation to an excerpt that doesn't exist) or `no_documents`. Only the cited excerpts are listed as sources.
@@ -57,7 +57,7 @@ Cited answer
 
 - **Checked citations** — the prompt forbids outside knowledge and requires numbered citations; the server verifies they point at real excerpts and reports a `status` with every answer
 - **Multi-document support** — index several PDFs in one session; each chunk carries its filename, title, and page as metadata
-- **Persistent vector store** — ChromaDB stores embeddings on disk (`./chroma_store`, or `CHROMA_PATH`). Re-uploading a file replaces its chunks instead of duplicating them, so restarts are safe
+- **Persistent vector store** — ChromaDB stores embeddings on disk (`./chroma_store`, or `CHROMA_PATH`). Re-uploading a changed file replaces its chunks; an unchanged file (same bytes, same title) is recognised by its hash and skipped, so restarts re-embed nothing
 - **Fast inference** — Groq's hosted gpt-oss-120b delivers sub-second responses
 - **Streamed responses** — answers are sent as NDJSON, word by word. The full answer is generated and verified first, so this is a display effect, not model token streaming
 - **Pre-loadable docs** — drop PDFs into the `docs/` folder and they are auto-ingested on startup
@@ -134,12 +134,18 @@ Open [http://localhost:8000](http://localhost:8000) in your browser.
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest                          # 48 tests, offline: fake embedder and fake LLM
+python -m pytest                          # 52 tests, offline: fake embedder and fake LLM
 python eval/run_eval.py                   # retrieval check on the bundled sample, real embedding model
 GROQ_API_KEY=... python eval/run_eval.py --llm   # adds answers, citation status and refusals
 ```
 
 The tests cover chunking, idempotent ingest, retrieval limits, citation verification, the HTTP API, upload validation and a path-traversal regression for `/static-doc`. The eval harness scores retrieval by the rank of the expected page and, with `--llm`, whether answers contain the expected fact, carry valid citations, and refuse unanswerable questions. The bundled sample is a 3-page made-up handbook with 10 answerable and 3 unanswerable questions, so it is a smoke test, not a benchmark. No eval numbers are reported here because the real model and the LLM were not run for this change; use `--pdf` and `--questions` for your own documents.
+
+---
+
+## Why 150-word chunks
+
+all-MiniLM-L6-v2 reads at most 256 word pieces, about 150 to 190 English words, and ignores the rest of its input. The original 500-word chunks were therefore embedded from roughly their first third, and anything later in a chunk could not influence retrieval. Chunks are now 150 words (25 overlap) and retrieval returns 8 instead of 5, which keeps about the same amount of text in the prompt. This follows from the model's documented limit; it has not been measured here, because the embedding model could not be downloaded. Run `python eval/run_eval.py` on your own documents to compare.
 
 ---
 
@@ -164,10 +170,10 @@ Set your `GROQ_API_KEY` under **Settings → Variables and Secrets** in your Spa
 
 | Parameter | Location | Default | Description |
 |-----------|----------|---------|-------------|
-| Chunk size | `ingest.py` | `500` words | Words per chunk |
-| Chunk overlap | `ingest.py` | `50` words | Overlap between adjacent chunks |
-| Top-k retrieval | `retriever.py` | `5` | Chunks returned per query |
-| Max per source | `retriever.py` | `3` | Max chunks per PDF for diversity |
+| Chunk size | `ingest.py` | `150` words | Words per chunk. Sized to the embedding model's 256-word-piece window |
+| Chunk overlap | `ingest.py` | `25` words | Overlap between adjacent chunks |
+| Top-k retrieval | `retriever.py` | `8` | Chunks returned per query |
+| Max per source | `retriever.py` | `5` | Max chunks per PDF for diversity |
 | LLM model | `LLM_MODEL` env / `generator.py` | `openai/gpt-oss-120b` | Groq model ID |
 | Temperature | `generator.py` | `0.0` | Deterministic as far as the API allows |
 | Max upload | `MAX_UPLOAD_MB` env | `25` | Per-file upload limit |
