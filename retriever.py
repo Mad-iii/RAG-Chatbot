@@ -2,7 +2,7 @@ from db import get_collection
 from embedder import get_embed_model
 
 
-def retrieve(query, top_k=5, max_per_source=3):
+def retrieve(query, top_k=8, max_per_source=5):
     """Return up to top_k (chunk, metadata) pairs, at most max_per_source from any one PDF.
 
     metadata includes "distance" (cosine distance on new stores; smaller is closer).

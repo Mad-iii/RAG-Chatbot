@@ -136,3 +136,48 @@ def test_missing_api_key_raises_clear_error(monkeypatch):
     monkeypatch.setattr(generator, "_client", None)
     with pytest.raises(RuntimeError, match="GROQ_API_KEY"):
         generator._get_client()
+
+
+# --- efficiency: unchanged files are not re-embedded ------------------------
+class CountingEmbedder:
+    def __init__(self, inner):
+        self.inner, self.texts_encoded = inner, 0
+
+    def encode(self, texts, **kw):
+        self.texts_encoded += len(texts)
+        return self.inner.encode(texts)
+
+
+def test_unchanged_file_is_not_reembedded(pdf_file, monkeypatch):
+    import embedder
+    counter = CountingEmbedder(embedder._model)
+    monkeypatch.setattr(embedder, "_model", counter)
+    path = pdf_file(PAGES, "plant.pdf")
+    assert ingest_pdf(path) == 2
+    assert counter.texts_encoded == 2
+    assert ingest_pdf(path) == 2          # second call: same bytes, same name
+    assert counter.texts_encoded == 2     # nothing was embedded again
+    assert get_collection().count() == 2
+
+
+def test_changed_file_is_reembedded(pdf_file, monkeypatch):
+    import embedder
+    counter = CountingEmbedder(embedder._model)
+    monkeypatch.setattr(embedder, "_model", counter)
+    ingest_pdf(pdf_file(PAGES, "plant.pdf"))
+    ingest_pdf(pdf_file([["Completely different text now."]], "plant.pdf"))
+    assert counter.texts_encoded == 3 and get_collection().count() == 1
+
+
+def test_new_title_forces_reindex(pdf_file):
+    path = pdf_file(PAGES, "plant.pdf")
+    ingest_pdf(path, title_override="Old")
+    ingest_pdf(path, title_override="New")
+    assert {m["title"] for m in get_collection().get()["metadatas"]} == {"New"}
+
+
+def test_default_chunks_fit_the_embedding_models_window():
+    # MiniLM reads about 256 word pieces; default chunks must stay near 150 words
+    from ingest import CHUNK_WORDS
+    assert 100 <= CHUNK_WORDS <= 200
+    assert all(len(c.split()) <= CHUNK_WORDS for c in chunk_text(" ".join(["w"] * 2000)))
