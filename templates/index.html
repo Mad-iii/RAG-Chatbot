@@ -509,6 +509,11 @@ function sendQuery(){
                 scrollBottom();
               }
               if(obj.done){
+                if(obj.status==='unverified'){
+                  var warn=document.createElement('div');warn.className='src-row';
+                  warn.textContent='\u26A0 Unverified: this answer has no valid citation. Check it against the pages listed.';
+                  bodyEl.appendChild(warn);
+                }
                 if(obj.sources&&obj.sources.length){
                   var srcRow=document.createElement('div');srcRow.className='src-row';
                   obj.sources.forEach(function(s){
