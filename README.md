@@ -10,7 +10,7 @@ pinned: false
 
 # ◈ Scholar — RAG Document QA
 
-> Upload a PDF. Ask questions in plain English. Every answer is pulled directly from your document, cited by page — no hallucination.
+> Upload a PDF. Ask questions in plain English. Answers are drawn from your documents, cited by excerpt and page, and the citations are checked in code.
 
 ![Python](https://img.shields.io/badge/Python-3.10+-3B5BDB?style=flat-square&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688?style=flat-square&logo=fastapi&logoColor=white)
@@ -24,7 +24,7 @@ pinned: false
 
 Scholar is a Retrieval-Augmented Generation (RAG) chatbot that lets you have a conversation with your PDF documents. It chunks and embeds your files into a persistent vector store, then retrieves the most relevant passages at query time and feeds them — with strict source constraints — to a fast LLM via Groq.
 
-Answers are grounded entirely in your documents. If the answer isn't there, Scholar says so.
+The model is instructed to answer only from the retrieved excerpts and to say so when the answer isn't there. Scholar then checks that every `[n]` citation points at an excerpt that was actually supplied, and flags answers that fail that check as unverified. It cannot check that a cited excerpt really supports the sentence it is attached to, so grounding is enforced by prompt and by citation checking, not guaranteed.
 
 ---
 
@@ -34,8 +34,8 @@ PDF Upload
 ▼
 ┌─────────────┐     ┌──────────────────┐     ┌─────────────┐
 │  ingest.py  │────▶│  ChromaDB Store  │────▶│ retriever.py│
-│  pypdf +    │     │  (persistent,    │     │ top-k cosine│
-│  MiniLM     │     │   ./chroma_store)│     │ similarity  │
+│  pypdf +    │     │  (persistent,    │     │ top-k, max 3│
+│  MiniLM     │     │   ./chroma_store)│     │ per PDF     │
 └─────────────┘     └──────────────────┘     └──────┬──────┘
 │
 ┌──────▼──────┐
@@ -48,17 +48,18 @@ Cited answer
 (source + page №)
 1. **Ingest** — `pypdf` extracts text page by page; text is split into 500-word overlapping chunks; `all-MiniLM-L6-v2` encodes each chunk into a 384-dim embedding stored in ChromaDB.
 2. **Retrieve** — at query time, the same model embeds the question and ChromaDB returns the top-k most similar chunks with their source metadata.
-3. **Generate** — chunks are assembled into a context block and sent to `openai/gpt-oss-120b` on Groq with a strict system prompt: answer only from the provided context, always cite source and page.
+3. **Generate** — chunks are numbered `[1]`, `[2]`, … and sent to `openai/gpt-oss-120b` on Groq at temperature 0 with a prompt that allows only facts stated in the excerpts, requires a `[n]` citation on each factual sentence, and gives an exact refusal sentence for questions the excerpts don't answer.
+4. **Verify** — the answer's `[n]` markers are checked against the excerpts supplied. The response ends with a `status`: `grounded` (valid citations), `not_covered` (the refusal), `unverified` (no citation, or a citation to an excerpt that doesn't exist) or `no_documents`. Only the cited excerpts are listed as sources.
 
 ---
 
 ## Features
 
-- **Strict grounding** — the LLM is instructed never to use training knowledge; it cites exact source filenames and page numbers or refuses to answer
+- **Checked citations** — the prompt forbids outside knowledge and requires numbered citations; the server verifies they point at real excerpts and reports a `status` with every answer
 - **Multi-document support** — index several PDFs in one session; each chunk carries its filename, title, and page as metadata
-- **Persistent vector store** — ChromaDB stores embeddings on disk (`./chroma_store`), so re-indexing is not required on restart
+- **Persistent vector store** — ChromaDB stores embeddings on disk (`./chroma_store`, or `CHROMA_PATH`). Re-uploading a file replaces its chunks instead of duplicating them, so restarts are safe
 - **Fast inference** — Groq's hosted gpt-oss-120b delivers sub-second responses
-- **Streaming responses** — answers stream token by token via NDJSON for a real-time feel
+- **Streamed responses** — answers are sent as NDJSON, word by word. The full answer is generated and verified first, so this is a display effect, not model token streaming
 - **Pre-loadable docs** — drop PDFs into the `docs/` folder and they are auto-ingested on startup
 
 ---
@@ -71,6 +72,8 @@ RAG-Chatbot/
 ├── generator.py      # Context assembly → Groq LLM → cited answer
 ├── embedder.py       # Shared SentenceTransformer model (lazy loaded)
 ├── db.py             # ChromaDB client and collection singleton
+├── tests/            # pytest suite (runs offline, no model download or API key)
+├── eval/             # Evaluation harness, sample document and questions
 ├── templates/
 │   └── index.html    # Frontend UI
 ├── static/           # Static assets (CSS, JS)
@@ -127,6 +130,19 @@ Open [http://localhost:8000](http://localhost:8000) in your browser.
 
 ---
 
+## Tests and evaluation
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest                          # 48 tests, offline: fake embedder and fake LLM
+python eval/run_eval.py                   # retrieval check on the bundled sample, real embedding model
+GROQ_API_KEY=... python eval/run_eval.py --llm   # adds answers, citation status and refusals
+```
+
+The tests cover chunking, idempotent ingest, retrieval limits, citation verification, the HTTP API, upload validation and a path-traversal regression for `/static-doc`. The eval harness scores retrieval by the rank of the expected page and, with `--llm`, whether answers contain the expected fact, carry valid citations, and refuse unanswerable questions. The bundled sample is a 3-page made-up handbook with 10 answerable and 3 unanswerable questions, so it is a smoke test, not a benchmark. No eval numbers are reported here because the real model and the LLM were not run for this change; use `--pdf` and `--questions` for your own documents.
+
+---
+
 ## Usage
 
 1. Click **Upload PDF** and select one or more PDF files.
@@ -152,8 +168,9 @@ Set your `GROQ_API_KEY` under **Settings → Variables and Secrets** in your Spa
 | Chunk overlap | `ingest.py` | `50` words | Overlap between adjacent chunks |
 | Top-k retrieval | `retriever.py` | `5` | Chunks returned per query |
 | Max per source | `retriever.py` | `3` | Max chunks per PDF for diversity |
-| LLM model | `generator.py` | `openai/gpt-oss-120b` | Groq model ID |
-| Temperature | `generator.py` | `0.2` | Lower = more factual |
+| LLM model | `LLM_MODEL` env / `generator.py` | `openai/gpt-oss-120b` | Groq model ID |
+| Temperature | `generator.py` | `0.0` | Deterministic as far as the API allows |
+| Max upload | `MAX_UPLOAD_MB` env | `25` | Per-file upload limit |
 | Embedding model | `embedder.py` | `all-MiniLM-L6-v2` | Sentence-Transformers model |
 
 ---
@@ -174,7 +191,10 @@ Set your `GROQ_API_KEY` under **Settings → Variables and Secrets** in your Spa
 
 ## Limitations
 
-- Only PDF files are supported at this time.
+- Only text PDFs are supported; scanned images have no extractable text and are rejected on upload.
+- Citation checking confirms a citation points at a supplied excerpt, not that the excerpt supports the claim.
+- Vector stores created before this version use L2 distance; new stores use cosine. Rankings are the same for MiniLM's normalised vectors.
+- Retrieval has no relevance cutoff, so unrelated questions still receive the nearest chunks; the prompt is what produces the refusal.
 - The vector store is shared across all users in the deployed Space.
 - Very large PDFs (500+ pages) may take a moment to index on first upload.
 

@@ -2,6 +2,7 @@ fastapi
 uvicorn[standard]
 python-multipart
 chromadb==0.4.24
+posthog<6
 sentence-transformers
 pypdf
 groq

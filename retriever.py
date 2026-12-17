@@ -1,29 +1,32 @@
 from db import get_collection
 from embedder import get_embed_model
 
-def retrieve(query, top_k=5, max_per_source=3):
-    embed_model = get_embed_model()
-    query_embedding = embed_model.encode([query]).tolist()
-    collection = get_collection()
 
+def retrieve(query, top_k=5, max_per_source=3):
+    """Return up to top_k (chunk, metadata) pairs, at most max_per_source from any one PDF.
+
+    metadata includes "distance" (cosine distance on new stores; smaller is closer).
+    """
+    collection = get_collection()
+    total = collection.count()
+    if total == 0:
+        return []
+
+    query_embedding = get_embed_model().encode([query]).tolist()
     # fetch more than needed so we can diversify across sources
     results = collection.query(
         query_embeddings=query_embedding,
-        n_results=min(top_k * 4, collection.count()),
-        include=["documents", "metadatas", "distances"]
+        n_results=min(top_k * 4, total),
+        include=["documents", "metadatas", "distances"],
     )
 
-    chunks = results["documents"][0]
-    metas = results["metadatas"][0]
-
-    # pick up to max_per_source chunks per PDF
-    seen = {}
-    diverse = []
-    for chunk, meta in zip(chunks, metas):
+    seen, picked = {}, []
+    for chunk, meta, dist in zip(results["documents"][0], results["metadatas"][0], results["distances"][0]):
         src = meta["source"]
-        seen[src] = seen.get(src, 0)
-        if seen[src] < max_per_source:
-            diverse.append((chunk, meta))
-            seen[src] += 1
-
-    return diverse
+        if seen.get(src, 0) >= max_per_source:
+            continue
+        seen[src] = seen.get(src, 0) + 1
+        picked.append((chunk, {**meta, "distance": round(float(dist), 4)}))
+        if len(picked) == top_k:
+            break
+    return picked

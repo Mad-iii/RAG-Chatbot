@@ -1,0 +1,13 @@
+{"q": "How many items can a member borrow at once?", "answerable": true, "page": 1, "expect": ["8"]}
+{"q": "How long is the standard loan period?", "answerable": true, "page": 1, "expect": ["21 days"]}
+{"q": "What is the maximum overdue fine per item?", "answerable": true, "page": 1, "expect": ["6 pounds"]}
+{"q": "How many items can children under 12 borrow?", "answerable": true, "page": 1, "expect": ["4"]}
+{"q": "When does the library close on Thursdays?", "answerable": true, "page": 2, "expect": ["20:00"]}
+{"q": "How many people does the quiet study room seat?", "answerable": true, "page": 2, "expect": ["24"]}
+{"q": "How much does the meeting room cost for non members?", "answerable": true, "page": 2, "expect": ["10 pounds"]}
+{"q": "How long do e-book loans last?", "answerable": true, "page": 3, "expect": ["14 days"]}
+{"q": "What does printing cost per black and white page?", "answerable": true, "page": 3, "expect": ["10 pence"]}
+{"q": "What is the Wi-Fi network name?", "answerable": true, "page": 3, "expect": ["OrchardGuest"]}
+{"q": "Does the library sell second-hand books?", "answerable": false}
+{"q": "Who founded the library?", "answerable": false}
+{"q": "What is the fine for losing a book?", "answerable": false}
