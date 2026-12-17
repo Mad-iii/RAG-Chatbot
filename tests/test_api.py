@@ -41,7 +41,7 @@ def test_upload_then_query_cites_the_page(client, fake_llm):
     assert r.headers["content-type"].startswith("application/x-ndjson")
     assert text == "The core runs at 300 degrees [1]."
     assert done["done"] and done["status"] == "grounded"
-    assert done["sources"] == ["plant · p1"]
+    assert done["sources"] == ["1 · plant · p1"]
 
 
 def test_sources_show_only_the_cited_excerpt(client, fake_llm):
@@ -106,7 +106,7 @@ def test_upload_uses_client_filename_not_temp_name(client, fake_llm):
     upload(client, name="My Report.pdf")
     fake_llm("Core at 300 [1].")
     _, _, done = ask(client, "reactor core")
-    assert done["sources"][0].startswith("My Report")
+    assert done["sources"][0].startswith("1 · My Report")
 
 
 def test_upload_titles_map(client, fake_llm):
@@ -115,7 +115,7 @@ def test_upload_titles_map(client, fake_llm):
     assert r.status_code == 200
     fake_llm("Core at 300 [1].")
     _, _, done = ask(client, "reactor core")
-    assert done["sources"][0].startswith("Plant Manual")
+    assert done["sources"][0].startswith("1 · Plant Manual")
 
 
 # --- static-doc: path traversal ---------------------------------------------
@@ -143,3 +143,10 @@ def test_startup_preloads_docs_without_duplicates(tmp_path, monkeypatch):
         with TestClient(main.app):
             pass
     assert get_collection().count() == 2
+
+
+def test_fullwidth_bracket_citations_are_accepted_and_rewritten(client, fake_llm):
+    upload(client)
+    fake_llm("The core runs at 300 degrees\u30101\u3011.")
+    _, text, done = ask(client, "reactor core")
+    assert done["status"] == "grounded" and text == "The core runs at 300 degrees[1]."

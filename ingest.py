@@ -28,6 +28,15 @@ def chunk_text(text, chunk_size=CHUNK_WORDS, overlap=CHUNK_OVERLAP):
     return chunks
 
 
+_JUNK_TITLES = {"anonymous", "untitled", "unknown", "title", "document", "none", "null"}
+
+
+def _usable_title(raw):
+    """PDF metadata titles are often placeholders ("(anonymous)", "Microsoft Word - x.docx")."""
+    t = raw.strip().strip("()[]").strip().lower()
+    return bool(t) and t not in _JUNK_TITLES and not t.startswith("microsoft word") and not t.endswith((".docx", ".doc"))
+
+
 def ingest_pdf(pdf_path, title_override=None, display_name=None):
     """Index a PDF and return the number of chunks stored.
 
@@ -54,7 +63,7 @@ def ingest_pdf(pdf_path, title_override=None, display_name=None):
         title = title_override
     else:
         raw_title = ((reader.metadata or {}).get("/Title") or "").strip()
-        title = raw_title if raw_title else os.path.splitext(filename)[0]
+        title = raw_title if _usable_title(raw_title) else os.path.splitext(filename)[0]
 
     docs, metas, ids = [], [], []
     for page_num, page in enumerate(reader.pages, start=1):
