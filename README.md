@@ -29,23 +29,20 @@ The model is instructed to answer only from the retrieved excerpts and to say so
 ---
 
 ## How it works
-PDF Upload
-│
-▼
-┌─────────────┐     ┌──────────────────┐     ┌─────────────┐
-│  ingest.py  │────▶│  ChromaDB Store  │────▶│ retriever.py│
-│  pypdf +    │     │  (persistent,    │     │ top-k, max 3│
-│  MiniLM     │     │   ./chroma_store)│     │ per PDF     │
-└─────────────┘     └──────────────────┘     └──────┬──────┘
-│
-┌──────▼──────┐
-│ generator.py│
-│ Groq LLM    │
-│ gpt-oss-120b│
-└──────┬──────┘
-│
-Cited answer
-(source + page №)
+
+```mermaid
+flowchart LR
+    P[PDF upload] --> I[ingest.py<br/>pages to 150-word chunks]
+    I --> E[embedder.py<br/>MiniLM]
+    E --> D[(ChromaDB)]
+    Q[Question] --> R[retriever.py<br/>closest chunks]
+    D --> R
+    R --> G[generator.py<br/>LLM on Groq]
+    G --> V{Citations point to<br/>real excerpts?}
+    V -- yes --> A[Answer with source and page]
+    V -- no --> U[Marked unverified]
+```
+
 1. **Ingest** — `pypdf` extracts text page by page; text is split into 150-word overlapping chunks; `all-MiniLM-L6-v2` encodes each chunk into a 384-dim embedding stored in ChromaDB.
 2. **Retrieve** — at query time, the same model embeds the question and ChromaDB returns the top-k most similar chunks with their source metadata.
 3. **Generate** — chunks are numbered `[1]`, `[2]`, … and sent to `openai/gpt-oss-120b` on Groq at temperature 0 with a prompt that allows only facts stated in the excerpts, requires a `[n]` citation on each factual sentence, and gives an exact refusal sentence for questions the excerpts don't answer.
@@ -65,6 +62,8 @@ Cited answer
 ---
 
 ## Project structure
+
+```
 RAG-Chatbot/
 ├── main.py           # FastAPI app — upload, query, static serving
 ├── ingest.py         # PDF → chunks → embeddings → ChromaDB
@@ -81,6 +80,8 @@ RAG-Chatbot/
 ├── Dockerfile        # Docker config for HuggingFace Spaces deployment
 ├── requirements.txt  # Python dependencies
 └── .gitignore
+```
+
 ---
 
 ## Quickstart
@@ -208,4 +209,4 @@ Set your `GROQ_API_KEY` under **Settings → Variables and Secrets** in your Spa
 
 ## License
 
-MIT — free to use, modify, and distribute.
+MIT. See [LICENSE](LICENSE).
